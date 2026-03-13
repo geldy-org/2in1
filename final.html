@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Assistant PRO</title>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <style>
+        :root { --med-green: #2ecc71; --wallet-purple: linear-gradient(135deg, #6c5ce7, #a29bfe); }
+        body { font-family: -apple-system, sans-serif; margin: 0; padding-bottom: 80px; transition: background 0.3s; }
+        .container { width: 95%; max-width: 450px; margin: 15px auto; padding: 20px; border-radius: 25px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); box-sizing: border-box; background: white; }
+        
+        /* СРОКИ ГОДНОСТИ */
+        .status-red { background-color: #ff7675 !important; color: white; }
+        .status-yellow { background-color: #ffeaa7 !important; color: #2d3436; }
+        
+        /* ДИЗАЙН АПТЕЧКИ */
+        body.med-mode { background: #f0f2f5; }
+        .btn-med { background: var(--med-green); color: white; border: none; padding: 15px; border-radius: 12px; width: 100%; font-weight: bold; cursor: pointer; }
+
+        /* ДИЗАЙН КОШЕЛЬКА */
+        body.wallet-mode { background: #eef2f3; }
+        .balance-card { background: var(--wallet-purple); color: white; padding: 25px; border-radius: 20px; text-align: center; margin-bottom: 15px; }
+        .balance-amount { font-size: 2.5em; font-weight: bold; }
+        .savings-card { background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.3); border-radius: 15px; padding: 12px; margin-top: 15px; }
+
+        input { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 10px; box-sizing: border-box; font-size: 16px; outline: none; }
+        .btn-group { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .btn-w { border: none; padding: 15px; border-radius: 10px; font-weight: bold; color: white; cursor: pointer; }
+        .btn-in { background: #00b894; }
+        .btn-out { background: #d63031; }
+        .btn-finish { background: #6c5ce7; grid-column: span 2; margin-top: 10px; border: 2px solid white; }
+
+        .history-item { display: flex; justify-content: space-between; padding: 10px 5px; border-bottom: 1px solid #f1f2f6; font-size: 0.85em; }
+        
+        .nav { position: fixed; bottom: 0; width: 100%; background: white; display: flex; border-top: 1px solid #ddd; padding: 10px 0; z-index: 1000; }
+        .nav-item { flex: 1; text-align: center; font-size: 12px; color: #bdc3c7; cursor: pointer; }
+        .nav-item.active { font-weight: bold; }
+        .nav-med.active { color: var(--med-green); }
+        .nav-wallet.active { color: #6c5ce7; }
+
+        .screen { display: none; }
+        .screen.active { display: block; }
+        #reader { width: 100%; border-radius: 15px; overflow: hidden; display: none; margin-bottom: 10px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        td { padding: 12px 10px; border-bottom: 1px solid #eee; font-size: 14px; }
+    </style>
+</head>
+<body class="wallet-mode">
+
+    <div id="sc-wallet" class="screen active">
+        <div class="container">
+            <h2 style="text-align:center; color:#2d3436; margin:0 0 15px 0;">💰 Мой Бюджет</h2>
+            <div class="balance-card">
+                <div style="font-size:0.9em; opacity:0.9">Текущий счет:</div>
+                <div class="balance-amount" id="w-bal">0.00 м.</div>
+                <div class="savings-card">
+                    <div style="font-size:0.8em;">💰 ВСЕГО В КОПИЛКЕ:</div>
+                    <div style="font-size:1.5em; font-weight:bold; margin-top:5px;" id="w-saved">0.00 м.</div>
+                </div>
+            </div>
+            <input type="number" id="w-input" placeholder="Введите сумму..." inputmode="decimal">
+            <div class="btn-group">
+                <button class="btn-w btn-in" onclick="money('in')">➕ Доход</button>
+                <button class="btn-w btn-out" onclick="money('out')">💸 Расход</button>
+                <button class="btn-w btn-finish" onclick="endWeek()">🏁 НЕДЕЛЯ ЗАКОНЧИЛАСЬ</button>
+            </div>
+            <div id="w-history" style="max-height: 150px; overflow-y: auto; margin-top:15px;"></div>
+        </div>
+    </div>
+
+    <div id="sc-med" class="screen">
+        <div class="container">
+            <h2 style="color:var(--med-green); text-align:center; margin-top:0;">💊 Аптечка</h2>
+            <div id="reader"></div>
+            <button class="btn-med" style="background:#3498db; margin-bottom:10px" onclick="startScan()">📷 Сканировать</button>
+            <input type="text" id="m-bar" placeholder="Штрих-код">
+            <input type="text" id="m-name" placeholder="Название лекарства">
+            <input type="date" id="m-date">
+            <input type="number" id="m-qty" placeholder="Количество (шт/уп)">
+            <button class="btn-med" onclick="addMed()">Добавить</button>
+            
+            <input type="text" id="search-input" placeholder="🔍 Поиск..." onkeyup="render()" style="margin-top:20px; border: 2px solid var(--med-green);">
+            
+            <table>
+                <thead>
+                    <tr style="font-size: 12px; color: #999;">
+                        <th>Название</th>
+                        <th>Срок</th>
+                        <th>Кол-во</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody id="m-list"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="nav">
+        <div class="nav-item nav-wallet active" onclick="tab('sc-wallet', this, 'wallet-mode')">💰 Кошелек</div>
+        <div class="nav-item nav-med" onclick="tab('sc-med', this, 'med-mode')">💊 Аптечка</div>
+    </div>
+
+    <script>
+        let db = JSON.parse(localStorage.getItem('swill_final_v2')) || { meds: [], wallet: 0.00, savings: 0.00, history: [] };
+        let scanner = null;
+
+        function tab(id, el, mode) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            el.classList.add('active');
+            document.body.className = mode;
+            if(scanner) stopScan();
+        }
+
+        function save() {
+            localStorage.setItem('swill_final_v2', JSON.stringify(db));
+            render();
+        }
+
+        // КОШЕЛЕК
+        function endWeek() {
+            if (db.wallet <= 0) return alert("Счет пуст!");
+            if (confirm(`Завершить неделю? ${db.wallet.toFixed(2)} м. уйдут в копилку.`)) {
+                let time = new Date().toLocaleString('ru-RU', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
+                db.savings += db.wallet;
+                db.history.unshift({ val: '→ ' + db.wallet.toFixed(2), label: 'В копилку (конец недели)', col: '#6c5ce7', time });
+                db.wallet = 0;
+                save();
+            }
+        }
+
+        function money(type) {
+            let val = parseFloat(document.getElementById('w-input').value);
+            if (isNaN(val) || val <= 0) return;
+            let time = new Date().toLocaleString('ru-RU', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
+            if(type === 'in') { db.wallet += val; db.history.unshift({ val: '+'+val.toFixed(2), label: 'Приход', col: '#00b894', time }); }
+            else { db.wallet -= val; db.history.unshift({ val: '-'+val.toFixed(2), label: 'Расход', col: '#d63031', time }); }
+            document.getElementById('w-input').value = '';
+            save();
+        }
+
+        // АПТЕЧКА
+        function addMed() {
+            let n = document.getElementById('m-name').value;
+            let d = document.getElementById('m-date').value;
+            let q = document.getElementById('m-qty').value || '1';
+            if(!n || !d) return alert("Заполни поля!");
+            db.meds.push({ n, d, q, b: document.getElementById('m-bar').value || '—' });
+            document.getElementById('m-name').value=''; document.getElementById('m-date').value=''; document.getElementById('m-qty').value='';
+            save();
+        }
+
+        function render() {
+            document.getElementById('w-bal').innerText = db.wallet.toFixed(2) + ' м.';
+            document.getElementById('w-saved').innerText = db.savings.toFixed(2) + ' м.';
+            document.getElementById('w-history').innerHTML = db.history.map(h => `
+                <div class="history-item">
+                    <span><small>${h.time}</small> <strong>${h.label}</strong></span>
+                    <b style="color:${h.col}">${h.val}</b>
+                </div>
+            `).join('');
+
+            const search = document.getElementById('search-input').value.toLowerCase();
+            const today = new Date(); today.setHours(0,0,0,0);
+            document.getElementById('m-list').innerHTML = db.meds.filter(m => m.n.toLowerCase().includes(search)).map((m, i) => {
+                const diff = Math.ceil((new Date(m.d) - today) / (1000*60*60*24));
+                let rowClass = diff <= 5 ? "status-red" : (diff <= 10 ? "status-yellow" : "");
+                return `<tr class="${rowClass}">
+                    <td><b>${m.n}</b><br><small>${m.b}</small></td>
+                    <td>${m.d.split('-').reverse().join('.')}</td>
+                    <td>${m.q}</td>
+                    <td onclick="delM(${i})">🗑️</td>
+                </tr>`;
+            }).join('');
+        }
+
+        function delM(i) { if(confirm("Удалить?")) { db.meds.splice(i,1); save(); } }
+        function startScan() {
+            document.getElementById('reader').style.display = 'block';
+            scanner = new Html5Qrcode("reader");
+            scanner.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, (txt) => {
+                document.getElementById('m-bar').value = txt; stopScan();
+            });
+        }
+        function stopScan() { if(scanner) scanner.stop().then(() => document.getElementById('reader').style.display='none'); }
+
+        render();
+    </script>
+</body>
+</html>
